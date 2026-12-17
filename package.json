@@ -18,7 +18,7 @@
     "@vscode/markdown-it-katex": "^1.1.2",
     "dompurify": "^3.5.0",
     "highlight.js": "^11.11.1",
-    "katex": "^0.16.25",
+    "katex": "^0.18.2",
     "markdown-it": "^14.3.3"
   },
   "devDependencies": {
