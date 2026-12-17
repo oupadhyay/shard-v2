@@ -15,7 +15,7 @@ use std::sync::Arc;
 use rmcp::{
     handler::server::ServerHandler,
     model::{
-        CallToolRequestParams, CallToolResult, Content, ErrorData as McpError, Implementation,
+        CallToolRequestParams, CallToolResult, ContentBlock, ErrorData as McpError, Implementation,
         InitializeResult, ListToolsResult, PaginatedRequestParams, ProtocolVersion,
         ServerCapabilities, ServerInfo, Tool,
     },
@@ -122,12 +122,13 @@ impl ServerHandler for ShardMcpServer {
     fn get_info(&self) -> ServerInfo {
         let mut caps = ServerCapabilities::default();
         // Advertise the tools capability — that's what MCP clients look
-        // for before calling `tools/list`.
-        caps.tools = Some(rmcp::model::ToolsCapability {
-            list_changed: Some(false),
-        });
+        // for before calling `tools/list`. `ToolsCapability` is
+        // `#[non_exhaustive]` in rmcp 2.x.
+        let mut tools_cap = rmcp::model::ToolsCapability::default();
+        tools_cap.list_changed = Some(false);
+        caps.tools = Some(tools_cap);
         // `InitializeResult` / `Implementation` are `#[non_exhaustive]` in
-        // rmcp 1.x, so construct them via their builders rather than struct
+        // rmcp 2.x, so construct them via their builders rather than struct
         // literals.
         InitializeResult::new(caps)
             .with_protocol_version(ProtocolVersion::default())
@@ -145,11 +146,7 @@ impl ServerHandler for ShardMcpServer {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
-        Ok(ListToolsResult {
-            tools: Self::list_curated_tools(),
-            next_cursor: None,
-            ..Default::default()
-        })
+        Ok(ListToolsResult::with_all_items(Self::list_curated_tools()))
     }
 
     async fn call_tool(
@@ -159,10 +156,10 @@ impl ServerHandler for ShardMcpServer {
     ) -> Result<CallToolResult, McpError> {
         let args = request.arguments.map(Value::Object).unwrap_or(Value::Null);
         match self.dispatch(&request.name, args).await {
-            Ok(text) => Ok(CallToolResult::success(vec![Content::text(text)])),
+            Ok(text) => Ok(CallToolResult::success(vec![ContentBlock::text(text)])),
             Err(e) => {
                 let msg = e.to_string();
-                Ok(CallToolResult::error(vec![Content::text(msg)]))
+                Ok(CallToolResult::error(vec![ContentBlock::text(msg)]))
             }
         }
     }
