@@ -69,7 +69,11 @@ export const SETTINGS_MODAL_HTML = `
             <input type="checkbox" id="incognito-mode" />
             <span class="checkbox-label">Reduce Automatic Memory</span>
           </label>
-          <p>Skips automatic chat memory retrieval and learning, and screen context. Conversation history is still saved and sent to your provider. Explicit memory tools can still read memories. Scheduled tasks and MCP are separate; this is not private chat.</p>
+          <p class="setting-hint">Not private chat. History is still saved and sent to your provider.</p>
+          <details class="setting-disclosure">
+            <summary>What changes?</summary>
+            <p>Skips automatic chat memory retrieval and learning, and screen context. Explicit memory tools can still read memories. Scheduled tasks and MCP are separate.</p>
+          </details>
         </div>
         <div class="setting-group checkbox-setting">
           <label>
@@ -86,6 +90,13 @@ export const SETTINGS_MODAL_HTML = `
           <input type="number" id="heartbeat-cooldown" min="0" max="3600" step="10" placeholder="60" />
           <span class="setting-hint">Minimum gap between any two heartbeat runs</span>
         </div>
+        <div class="setting-group checkbox-setting">
+          <label>
+            <input type="checkbox" id="heartbeat-notifications" />
+            <span class="checkbox-label">Desktop notifications for new heartbeat updates and approval drafts</span>
+          </label>
+          <p class="setting-hint">Off by default. Open Shard to review; notification clicks cannot navigate directly to a draft on desktop. Your system may also block notifications.</p>
+        </div>
         <div class="setting-group">
           <label>Active Heartbeats</label>
           <div id="heartbeat-list" class="heartbeat-list">
@@ -95,6 +106,7 @@ export const SETTINGS_MODAL_HTML = `
       </div>
     </div>
 
+    <p class="settings-status" role="status"></p>
     <div class="settings-actions">
       <button id="save-settings">Save</button>
       <button id="close-settings">Close</button>

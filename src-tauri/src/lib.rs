@@ -1,4 +1,8 @@
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    AppHandle, Emitter, Manager, Runtime,
+};
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
@@ -174,28 +178,23 @@ async fn perform_ocr_capture_macos() -> Result<OcrResult, String> {
     })
 }
 
-/// Linux/Windows: Use the `screenshots` crate to capture the full primary screen.
+/// Linux/Windows: Use the `xcap` crate to capture the full primary screen.
 /// Interactive region selection is not supported; the full screen is captured instead.
 #[cfg(not(target_os = "macos"))]
 fn perform_ocr_capture_blocking() -> Result<OcrResult, String> {
     use image::ImageEncoder;
     use std::io::Cursor;
 
-    let screens =
-        screenshots::Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
-    let screen = screens.first().ok_or("No screens found")?;
+    let monitors = xcap::Monitor::all().map_err(|e| format!("Failed to get screens: {}", e))?;
+    let monitor = monitors.first().ok_or("No screens found")?;
 
-    let captured = screen
-        .capture()
+    let rgba_image = monitor
+        .capture_image()
         .map_err(|e| format!("Failed to capture screen: {}", e))?;
 
     // Encode captured RGBA image to PNG in-memory
-    let rgba_data = captured.rgba();
-    let width = captured.width();
-    let height = captured.height();
-
-    let rgba_image = image::RgbaImage::from_raw(width, height, rgba_data.to_vec())
-        .ok_or("Failed to create image buffer from capture")?;
+    let width = rgba_image.width();
+    let height = rgba_image.height();
 
     let mut png_buf: Vec<u8> = Vec::new();
     let mut cursor = Cursor::new(&mut png_buf);
@@ -326,9 +325,15 @@ async fn rewind_history(state: tauri::State<'_, AppState>) -> Result<(), String>
 async fn get_recent_sessions(
     app_handle: AppHandle,
     limit: Option<usize>,
+    query: Option<String>,
 ) -> Result<String, String> {
     if let Ok(store) = crate::memories::get_vector_store(&app_handle) {
-        crate::db::sessions::search_sessions_by_time(&store, "", "all_time", limit.unwrap_or(15))
+        crate::db::sessions::search_sessions_by_time(
+            &store,
+            query.as_deref().unwrap_or(""),
+            "all_time",
+            limit.unwrap_or(15),
+        )
     } else {
         Err("Failed to open database".to_string())
     }
@@ -374,6 +379,21 @@ async fn hide_window(app_handle: AppHandle) -> Result<(), String> {
         window.hide().map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+fn open_shard(app_handle: &AppHandle) {
+    // Keep the breakout window active if it exists; otherwise reveal the ambient panel.
+    if let Some(window) = app_handle
+        .get_webview_window("dedicated")
+        .or_else(|| app_handle.get_webview_window("main"))
+    {
+        let was_visible = window.is_visible().unwrap_or(false);
+        if let Err(e) = window.show().and_then(|_| window.set_focus()) {
+            log::warn!("Failed to open Shard: {e}");
+        } else if window.label() == "main" && !was_visible {
+            window.emit("start-show", ()).ok();
+        }
+    }
 }
 
 /// Open the dedicated (breakout) chat window.
@@ -565,6 +585,76 @@ async fn get_heartbeat_status(
     Ok(heartbeat::get_heartbeat_status_list(&app_handle))
 }
 
+#[tauri::command]
+fn list_saved_memories(app_handle: AppHandle) -> Result<Vec<memories::Memory>, String> {
+    memories::list_saved_memories(&app_handle)
+}
+
+#[tauri::command]
+fn correct_saved_memory(
+    app_handle: AppHandle,
+    id: String,
+    expected_revision: u64,
+    content: String,
+) -> Result<memories::MemoryMutationResult, String> {
+    memories::correct_saved_memory(&app_handle, &id, expected_revision, content)
+}
+
+#[tauri::command]
+fn forget_saved_memory(
+    app_handle: AppHandle,
+    id: String,
+    expected_revision: u64,
+) -> Result<memories::MemoryMutationResult, String> {
+    memories::forget_saved_memory(&app_handle, &id, expected_revision)
+}
+
+#[tauri::command]
+fn undo_saved_memory(
+    app_handle: AppHandle,
+    undo_token: memories::MemoryUndoToken,
+) -> Result<memories::Memory, String> {
+    memories::undo_saved_memory(&app_handle, undo_token)
+}
+
+#[tauri::command]
+fn create_heartbeat(
+    app_handle: AppHandle,
+    name: String,
+    input: heartbeat::HeartbeatInput,
+) -> Result<heartbeat::HeartbeatStatusInfo, String> {
+    heartbeat::create_heartbeat(&app_handle, &name, input)
+}
+
+#[tauri::command]
+fn update_heartbeat(
+    app_handle: AppHandle,
+    name: String,
+    expected_revision: String,
+    input: heartbeat::HeartbeatInput,
+) -> Result<heartbeat::HeartbeatStatusInfo, String> {
+    heartbeat::update_heartbeat(&app_handle, &name, &expected_revision, input)
+}
+
+#[tauri::command]
+fn set_heartbeat_paused(
+    app_handle: AppHandle,
+    name: String,
+    expected_revision: String,
+    paused: bool,
+) -> Result<heartbeat::HeartbeatStatusInfo, String> {
+    heartbeat::set_heartbeat_paused(&app_handle, &name, &expected_revision, paused)
+}
+
+#[tauri::command]
+fn delete_heartbeat(
+    app_handle: AppHandle,
+    name: String,
+    expected_revision: String,
+) -> Result<(), String> {
+    heartbeat::delete_heartbeat(&app_handle, &name, &expected_revision)
+}
+
 // ============================================================================
 // Proactive Queue Commands
 // ============================================================================
@@ -751,8 +841,32 @@ pub fn run() {
         return;
     }
 
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Register before other plugins so duplicate desktop launches stop before
+    // they can initialize background work or create another window.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        // Breakout mode hides the ambient panel; never reveal it over a
+        // dedicated window when a second launch requests the existing app.
+        if let Some(window) = app.get_webview_window("dedicated") {
+            window.show().ok();
+            window.unminimize().ok();
+            window.set_focus().ok();
+        } else if let Some(window) = app.get_webview_window("main") {
+            let was_hidden = !window.is_visible().unwrap_or(true);
+            window.show().ok();
+            window.unminimize().ok();
+            window.set_focus().ok();
+            if was_hidden {
+                window.emit("start-show", true).ok();
+            }
+        }
+    }));
+
+    let builder = builder
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_log::Builder::default()
                 .level(log::LevelFilter::Info)
@@ -770,6 +884,21 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let _app_handle = app.handle();
+
+            let open = MenuItem::with_id(app, "open_shard", "Open Shard", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit_shard", "Quit Shard", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let icon = app.default_window_icon().expect("Shard app icon").clone();
+            TrayIconBuilder::new()
+                .icon(icon)
+                .tooltip("Shard")
+                .menu(&menu)
+                .on_menu_event(|app_handle, event| match event.id().as_ref() {
+                    "open_shard" => open_shard(app_handle),
+                    "quit_shard" => app_handle.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
 
             // Start maintenance background jobs (Summary + Cleanup)
             background::start_maintenance_jobs(app.handle().clone());
@@ -868,7 +997,7 @@ pub fn run() {
 
                     window
                         .set_size(tauri::Size::Physical(tauri::PhysicalSize {
-                            width: (350.0 * scale) as u32,
+                            width: (360.0 * scale) as u32,
                             height: target_h,
                         }))
                         .ok();
@@ -989,6 +1118,16 @@ pub fn run() {
 
             Ok(())
         })
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    if let Err(e) = window.hide() {
+                        log::warn!("Failed to hide ambient window: {e}");
+                    }
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_config,
             get_available_models,
@@ -1028,7 +1167,15 @@ pub fn run() {
             get_draft_status,
             reject_draft,
             get_proactive_count,
-            get_heartbeat_status
+            get_heartbeat_status,
+            list_saved_memories,
+            correct_saved_memory,
+            forget_saved_memory,
+            undo_saved_memory,
+            create_heartbeat,
+            update_heartbeat,
+            set_heartbeat_paused,
+            delete_heartbeat
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
