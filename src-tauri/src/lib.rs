@@ -178,28 +178,23 @@ async fn perform_ocr_capture_macos() -> Result<OcrResult, String> {
     })
 }
 
-/// Linux/Windows: Use the `screenshots` crate to capture the full primary screen.
+/// Linux/Windows: Use the `xcap` crate to capture the full primary screen.
 /// Interactive region selection is not supported; the full screen is captured instead.
 #[cfg(not(target_os = "macos"))]
 fn perform_ocr_capture_blocking() -> Result<OcrResult, String> {
     use image::ImageEncoder;
     use std::io::Cursor;
 
-    let screens =
-        screenshots::Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
-    let screen = screens.first().ok_or("No screens found")?;
+    let monitors = xcap::Monitor::all().map_err(|e| format!("Failed to get screens: {}", e))?;
+    let monitor = monitors.first().ok_or("No screens found")?;
 
-    let captured = screen
-        .capture()
+    let rgba_image = monitor
+        .capture_image()
         .map_err(|e| format!("Failed to capture screen: {}", e))?;
 
     // Encode captured RGBA image to PNG in-memory
-    let rgba_data = captured.rgba();
-    let width = captured.width();
-    let height = captured.height();
-
-    let rgba_image = image::RgbaImage::from_raw(width, height, rgba_data.to_vec())
-        .ok_or("Failed to create image buffer from capture")?;
+    let width = rgba_image.width();
+    let height = rgba_image.height();
 
     let mut png_buf: Vec<u8> = Vec::new();
     let mut cursor = Cursor::new(&mut png_buf);

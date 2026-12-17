@@ -84,19 +84,18 @@ Return ONLY valid JSON:
 
 /// Capture the primary screen and return as base64 PNG and raw RgbImage
 pub fn capture_screen() -> Result<(String, String, image::RgbImage), String> {
-    let screens =
-        screenshots::Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
+    let monitors = xcap::Monitor::all().map_err(|e| format!("Failed to get screens: {}", e))?;
 
-    let screen = screens.first().ok_or("No screens found")?;
+    let monitor = monitors.first().ok_or("No screens found")?;
 
     log::info!(
         "[ScreenContext] Capturing screen ID: {}, displays found: {}",
-        screen.display_info.id,
-        screens.len()
+        monitor.id().unwrap_or(0),
+        monitors.len()
     );
 
-    let image = screen
-        .capture()
+    let image = monitor
+        .capture_image()
         .map_err(|e| format!("Failed to capture screen: {}", e))?;
 
     let width = image.width();
@@ -104,7 +103,7 @@ pub fn capture_screen() -> Result<(String, String, image::RgbImage), String> {
 
     // OPTIMIZATION: Use Arc to share image data without cloning ~33MB
     // Only 1 actual copy of the data, shared via Arc
-    let rgba_data = std::sync::Arc::new(image.rgba().to_vec());
+    let rgba_data = std::sync::Arc::new(image.into_raw());
 
     log::info!("[ScreenContext] Captured {}x{} image", width, height);
 

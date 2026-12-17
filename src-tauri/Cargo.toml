@@ -37,7 +37,7 @@ tauri-plugin-log = "2"
 arboard = "3"
 wikipedia = "0.3"
 image = "0.25"
-screenshots = "0.6"
+xcap = "0.9"
 futures-util = "0.3"
 base64 = "0.22"
 uuid = { version = "1.0", features = ["v4"] }
