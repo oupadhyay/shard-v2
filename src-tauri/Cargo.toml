@@ -18,8 +18,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-shard-external-tools = { git = "https://github.com/oupadhyay/shard-external-tools", rev = "f6a94e3e2deb302ec57c8cfdcd153825552e1be4" }
-shard-provider = { git = "https://github.com/oupadhyay/shard-provider", rev = "e4ed0efaa00b53e571b1eedb5b6786d3b93dc6d6" }
+shard-external-tools = { git = "https://github.com/oupadhyay/shard-external-tools", rev = "2b40df590d2836d67e9f149e62b3bb1bf3b583b0" }
+shard-provider = { git = "https://github.com/oupadhyay/shard-provider", rev = "1bb9c97848bbc7d4f60a41816bd10db099ab4db1" }
 shard-tool-api = { git = "https://github.com/oupadhyay/shard-tool-api", rev = "ae70fa0e8145e3b72e3523005a12e2f14dcbd7c4" }
 tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-opener = "2"
