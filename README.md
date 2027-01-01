@@ -1,5 +1,15 @@
 # Shard AI Assistant
 
+> **Status: concluded.** Active development ended in October 2026. Shard was an
+> exploration of how an ambient desktop assistant could work, and it is not a
+> finished product. It gets no more features, dependency updates or security
+> fixes, and some dependencies have known vulnerabilities. Read it as a
+> reference, and review the dependencies before you run it.
+>
+> Good places to start: [`docs/TRUST_CONTRACT.md`](./docs/TRUST_CONTRACT.md) for
+> how self-changes are approved, [`docs/SPLIT_OWNERSHIP.md`](./docs/SPLIT_OWNERSHIP.md)
+> for the repository split, and [`docs/TODO.md`](./docs/TODO.md) for what was left open.
+
 Shard is a high-performance, privacy-focused AI assistant built with **Tauri 2**, **Rust**, and **TypeScript**. It runs as a native desktop app with a transparent, glassy overlay UI — summoned instantly via a global shortcut — and leverages multiple LLM providers with autonomous tool calling, persistent memory, and on-demand persona loading.
 
 ## ✨ Key Features
@@ -33,8 +43,7 @@ The backend consumes three standalone crates at pinned GitHub revisions:
 The Git cutover is complete; no in-tree crate copies remain. Shard retains
 UI, persistence, hooks/cache, model selection, retry/fallback and workflow
 policy. Both transport/tool crates depend on the same tool-api revision, never
-on each other. Future portable changes land and pass validation in their owning
-repository first, then Shard updates its immutable Git pin and lockfile.
+on each other.
 
 See [`docs/SPLIT_OWNERSHIP.md`](./docs/SPLIT_OWNERSHIP.md) for the ownership map,
 initial revisions and retained compatibility modules, and [`AGENTS.md`](./AGENTS.md)
@@ -95,11 +104,7 @@ Shard is configured entirely through the in-app Settings modal:
 |----------------------------------------------------|----------------------------------------------------------------------|
 | [`AGENTS.md`](./AGENTS.md)                         | Ownership rules, build commands and native GUI regression matrix |
 | [`docs/SPLIT_OWNERSHIP.md`](./docs/SPLIT_OWNERSHIP.md) | Completed repository split, revision updates and compatibility boundaries |
-| [`docs/BENCH.md`](./docs/BENCH.md)                 | Benchmark suite descriptions and run commands                        |
-| [`docs/BENCH_RESULTS.md`](./docs/BENCH_RESULTS.md) | Historical benchmark measurements                                    |
-| [`docs/RETRIEVAL.md`](./docs/RETRIEVAL.md)         | Hybrid search strategy (sqlite-vec + FTS5)                           |
 | [`docs/TODO.md`](./docs/TODO.md)                   | Roadmap and planned features                                         |
-| [`lessons_learned.md`](./lessons_learned.md)       | Engineering lessons from development                                 |
 
 ---
 
