@@ -109,7 +109,8 @@ Shard is configured entirely through the in-app Settings modal:
 ## 📄 License
 
 Copyright (C) 2025-2026 Ojasw Upadhyay. Shard is licensed under the
-[GNU General Public License v3.0](./LICENSE).
+[GNU General Public License v3.0](./LICENSE). The three split-out crates
+use the same license, including the revisions pinned here.
 
 Bundled third-party files keep their own licenses, including the Inter font
 ([SIL Open Font License](./src/fonts/Inter/LICENSE.txt)).
